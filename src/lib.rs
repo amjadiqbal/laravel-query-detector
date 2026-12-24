@@ -56,18 +56,111 @@ tokio::task_local! {
 /// when you don't use the provider.
 pub fn record(info: &QueryInfo) {
     let _ = SCOPE.try_with(|queries| {
+        let reported = info.location;
+        let (file, line, column) = if location::is_dependency(reported.file()) {
+            location::app_frame().unwrap_or_else(|| {
+                (
+                    reported.file().to_owned(),
+                    reported.line(),
+                    reported.column(),
+                )
+            })
+        } else {
+            (
+                reported.file().to_owned(),
+                reported.line(),
+                reported.column(),
+            )
+        };
         queries
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push(Query {
                 sql: info.sql.clone(),
                 connection: info.connection.clone(),
-                file: info.location.file(),
-                line: info.location.line(),
-                column: info.location.column(),
+                file,
+                line,
+                column,
                 elapsed: std::time::Duration::from(info.elapsed),
             });
     });
+}
+
+/// Finding the application's line when the framework reports one inside itself (some model
+/// methods, such as `first`, do in laravel-rust 0.5).
+mod location {
+    /// Whether `file` belongs to a dependency, the standard library, or this crate.
+    pub(super) fn is_dependency(file: &str) -> bool {
+        let f = file.replace('\\', "/");
+        f.contains("registry/src/")
+            || f.contains("git/checkouts/")
+            || f.starts_with("/rustc/")
+            || f.contains("/library/std/")
+            || f.contains("/library/core/")
+            || f.contains("/library/alloc/")
+            || (f.contains("laravel-query-detector") && f.ends_with("src/lib.rs"))
+    }
+
+    /// The first application frame of the current backtrace, as `(file, line, column)`.
+    pub(super) fn app_frame() -> Option<(String, u32, u32)> {
+        let trace = std::backtrace::Backtrace::force_capture().to_string();
+        first_app_frame(&trace)
+    }
+
+    /// Parse `at <path>:<line>:<column>` lines of a `Backtrace` and return the first outside
+    /// dependencies, relative to the current directory when it is inside it.
+    pub(super) fn first_app_frame(trace: &str) -> Option<(String, u32, u32)> {
+        let cwd = std::env::current_dir().ok();
+        trace.lines().find_map(|line| {
+            let at = line.trim_start().strip_prefix("at ")?;
+            let mut parts = at.rsplitn(3, ':');
+            let column = parts.next()?.trim().parse().ok()?;
+            let line_no = parts.next()?.trim().parse().ok()?;
+            let path = parts.next()?;
+            if is_dependency(path) {
+                return None;
+            }
+            let mut path = path.replace('\\', "/");
+            if let Some(stripped) = path.strip_prefix("./") {
+                path = stripped.to_owned();
+            }
+            if let Some(cwd) = &cwd {
+                let cwd = format!("{}/", cwd.display().to_string().replace('\\', "/"));
+                if let Some(rel) = path.strip_prefix(&cwd) {
+                    path = rel.to_owned();
+                }
+            }
+            Some((path, line_no, column))
+        })
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn picks_the_first_application_frame() {
+            let trace = "   0: std::backtrace::Backtrace::force_capture
+             at /rustc/abc/library/std/src/backtrace.rs:310:9
+   1: laravel_query_detector::record
+             at /work/laravel-query-detector/src/lib.rs:60:20
+   2: laravel_database::model::query::first_model
+             at /home/u/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/laravel-rust-database-0.5.0/src/model/query.rs:738:52
+   3: app::routes::qd::in_a_loop::{{closure}}
+             at ./src/routes/qd.rs:16:63
+   4: tokio::runtime
+             at C:\\Users\\u\\.cargo\\registry\\src\\x\\tokio-1\\src\\lib.rs:1:1";
+            assert_eq!(
+                first_app_frame(trace),
+                Some(("src/routes/qd.rs".to_owned(), 16, 63))
+            );
+            assert!(is_dependency(
+                "C:\\Users\\u\\.cargo\\registry\\src\\x\\a.rs"
+            ));
+            assert!(!is_dependency("src/routes/qd.rs"));
+            assert_eq!(first_app_frame("no frames"), None);
+        }
+    }
 }
 
 /// Run `future` and return its output with every query it ran on this task.

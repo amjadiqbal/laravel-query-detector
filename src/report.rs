@@ -13,8 +13,9 @@ pub struct Query {
     pub sql: String,
     /// The connection the query ran on.
     pub connection: String,
-    /// The source file that built the query.
-    pub file: &'static str,
+    /// The source file that built the query: the framework's reported location, or, when that
+    /// points inside a dependency, the first application frame of a backtrace.
+    pub file: String,
     /// The line in [`file`](Self::file).
     pub line: u32,
     /// The column in [`file`](Self::file).
@@ -196,7 +197,7 @@ mod tests {
         Query {
             sql: sql.into(),
             connection: "primary".into(),
-            file: "src/routes/posts.rs",
+            file: "src/routes/posts.rs".into(),
             line,
             column: 9,
             elapsed: Duration::from_micros(100),
