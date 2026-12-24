@@ -1,0 +1,37 @@
+# laravel-query-detector
+
+> Rust crate that finds N+1 queries in Laravel Rust (laravel-rust 0.5) apps: it reports any query that runs more than a threshold from the same line of code in one request, job or test. Community port of beyondcode/laravel-query-detector (MIT). Not affiliated with Laravel or Beyond Code.
+
+Install: `cargo add laravel-query-detector`. Rust 1.99+. Enables laravel-rust's `database` feature.
+
+## Setup
+
+- Register in `src/app.rs`: `providers.add(laravel_query_detector::QueryDetectorServiceProvider)`
+- The provider calls `laravel::db::listen(laravel_query_detector::record)` at boot and, when enabled, appends the global middleware `DetectQueries`.
+- Laravel Rust never lazy-loads relations; the detector catches queries in loops (`post.comments().get()`, `Model::query()..first()`, `load`, `db::query!`) per row.
+
+## Environment
+
+- `QUERY_DETECTOR_ENABLED` (default: APP_DEBUG)
+- `QUERY_DETECTOR_THRESHOLD` (default 1; report when count > threshold)
+- `QUERY_DETECTOR_OUTPUT` (default `alert,log`; also `header`, `json`)
+- `QUERY_DETECTOR_EXCEPT` (`|`-separated SQL or `file:line` fragments to ignore)
+
+## API
+
+- `QueryDetectorConfig { enabled: Option<bool>, threshold: usize, output: String, except: Vec<String> }`, `.is_enabled(debug)`, `.outputs() -> Vec<Output>`
+- `Output::{Alert, Log, Header, Json}`; header name const `HEADER` = `x-query-detector` (value: number of repeated groups)
+- JSON output adds `"query_detector": Report` to JSON object bodies
+- `collect(fut).await -> (Output, Vec<Query>)`
+- `detect(threshold, fut).await -> (Output, Report)`
+- `assert_no_repeated_queries(fut).await -> Output` (panics with the report; threshold 1)
+- `scope(fut).await` for jobs/commands: logs a warning with configured threshold/except
+- `Report { total_queries, repeated: Vec<Repeated { location, sql, connection, count, total_micros }> }`, `report.has_repeated()`, `Display`
+- `Report::build(&[Query], threshold, &except)`; `normalize_sql(sql)`
+- `Query { sql, connection, file, line, column, elapsed }`
+
+## Limits
+
+- Counted per Tokio task; `tokio::spawn`ed work is not attributed to the request.
+- Bound values are never read.
+- Transaction statements (BEGIN/COMMIT/ROLLBACK/SAVEPOINT/RELEASE) are ignored.

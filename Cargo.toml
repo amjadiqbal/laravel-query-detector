@@ -1,0 +1,32 @@
+[package]
+name = "laravel-query-detector"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+description = "Find N+1 queries in Laravel Rust apps: flags the same query running again and again from one line of code in a request, job or test. Community port of beyondcode/laravel-query-detector."
+license = "MIT"
+repository = "https://github.com/amjadiqbal/laravel-query-detector"
+documentation = "https://docs.rs/laravel-query-detector"
+readme = "README.md"
+keywords = ["laravel", "n-plus-one", "query", "database", "debugging"]
+categories = ["development-tools::debugging", "database", "web-programming"]
+authors = ["Amjad Iqbal"]
+include = ["src/**/*", "tests/**/*", "README.md", "CHANGELOG.md", "llms.txt", "LICENSE-MIT"]
+
+[dependencies]
+laravel = { package = "laravel-rust", version = "0.5", default-features = false, features = ["database"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1.38", default-features = false, features = ["rt"] }
+tracing = "0.1"
+
+[dev-dependencies]
+laravel = { package = "laravel-rust", version = "0.5", default-features = false, features = ["database-sqlite"] }
+tokio = { version = "1.38", features = ["macros", "rt-multi-thread"] }
+
+[package.metadata.docs.rs]
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
