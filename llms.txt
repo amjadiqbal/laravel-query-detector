@@ -2,7 +2,7 @@
 
 > Rust crate that finds N+1 queries in Laravel Rust (laravel-rust 0.5) apps: it reports any query that runs more than a threshold from the same line of code in one request, job or test. Community port of beyondcode/laravel-query-detector (MIT). Not affiliated with Laravel or Beyond Code.
 
-Install: `cargo add laravel-query-detector`. Rust 1.99+. Enables laravel-rust's `database` feature.
+Install: `cargo add laravel-query-detector` (PostgreSQL default; `--no-default-features -F sqlite` or `-F mysql`). Rust 1.99+. Enables laravel-rust's `database` feature plus the chosen driver.
 
 ## Setup
 

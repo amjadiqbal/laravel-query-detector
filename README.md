@@ -25,8 +25,12 @@ The framework doesn't warn about any of these. The detector does.
 ## Install
 
 ```sh
-cargo add laravel-query-detector
+cargo add laravel-query-detector                                   # PostgreSQL (the skeleton default)
+cargo add laravel-query-detector --no-default-features -F sqlite   # or -F mysql
 ```
+
+Pick the feature for your database driver: `postgres` (default), `mysql` (MySQL and MariaDB) or `sqlite`.
+Laravel Rust needs at least one driver turned on.
 
 ```rust
 // src/app.rs
@@ -115,7 +119,7 @@ are never read, so passwords and tokens stay out of reports.
 ## Requirements
 
 - Rust 1.99 or newer (what Laravel Rust 0.5 needs).
-- `laravel-rust` 0.5. This crate turns on its `database` feature.
+- `laravel-rust` 0.5. This crate turns on its `database` feature and the driver you pick.
 
 Laravel Rust is in beta, so expect a release of this crate for each breaking framework release.
 

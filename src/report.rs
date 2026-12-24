@@ -24,10 +24,15 @@ pub struct Query {
 }
 
 impl Query {
-    /// `file:line:column`.
+    /// `file:line:column`, with `/` as the path separator on every platform.
     #[must_use]
     pub fn location(&self) -> String {
-        format!("{}:{}:{}", self.file, self.line, self.column)
+        format!(
+            "{}:{}:{}",
+            self.file.replace('\\', "/"),
+            self.line,
+            self.column
+        )
     }
 }
 

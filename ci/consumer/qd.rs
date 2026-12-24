@@ -3,7 +3,7 @@
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::models::user::User;
+use crate::models::User;
 
 pub fn routes(route: &mut Router) {
     route.get("/qd/loop", in_a_loop);
