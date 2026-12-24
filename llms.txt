@@ -1,6 +1,6 @@
 # laravel-query-detector
 
-> Rust crate that finds N+1 queries in Laravel Rust (laravel-rust 0.5) apps: it reports any query that runs more than a threshold from the same line of code in one request, job or test. Community port of beyondcode/laravel-query-detector (MIT). Not affiliated with Laravel or Beyond Code.
+> Rust crate that finds N+1, duplicate and slow queries (plus query budgets, fix hints, strict mode, production sampling) in Laravel Rust (laravel-rust 0.5) apps: it reports any query that runs more than a threshold from the same line of code in one request, job or test. Community port of beyondcode/laravel-query-detector (MIT). Not affiliated with Laravel or Beyond Code.
 
 Install: `cargo add laravel-query-detector` (PostgreSQL default; `--no-default-features -F sqlite` or `-F mysql`). Rust 1.99+. Enables laravel-rust's `database` feature plus the chosen driver.
 
@@ -14,7 +14,8 @@ Install: `cargo add laravel-query-detector` (PostgreSQL default; `--no-default-f
 
 - `QUERY_DETECTOR_ENABLED` (default: APP_DEBUG)
 - `QUERY_DETECTOR_THRESHOLD` (default 1; report when count > threshold)
-- `QUERY_DETECTOR_OUTPUT` (default `alert,log`; also `header`, `json`)
+- `QUERY_DETECTOR_OUTPUT` (default `alert,log`; also `header` (x-query-count, x-query-time-ms, x-query-detector), `json`, `console`, `timing` (Server-Timing))
+- `QUERY_DETECTOR_SLOW_MS` (0 = off), `QUERY_DETECTOR_BUDGET` (0 = off), `QUERY_DETECTOR_STRICT` (500 with report; debug only), `QUERY_DETECTOR_SAMPLE_RATE` (0.0–1.0). Outside debug only log/header/timing run.
 - `QUERY_DETECTOR_EXCEPT` (`|`-separated SQL or `file:line` fragments to ignore)
 
 ## API
@@ -25,10 +26,13 @@ Install: `cargo add laravel-query-detector` (PostgreSQL default; `--no-default-f
 - `collect(fut).await -> (Output, Vec<Query>)`
 - `detect(threshold, fut).await -> (Output, Report)`
 - `assert_no_repeated_queries(fut).await -> Output` (panics with the report; threshold 1)
-- `scope(fut).await` for jobs/commands: logs a warning with configured threshold/except
-- `Report { total_queries, repeated: Vec<Repeated { location, sql, connection, count, total_micros }> }`, `report.has_repeated()`, `Display`
-- `Report::build(&[Query], threshold, &except)`; `normalize_sql(sql)`
-- `Query { sql, connection, file, line, column, elapsed }`
+- `expect_queries(range, fut).await` (query budget), `assert_no_slow_queries(Duration, fut)`, `assert_clean(fut)` (configured rules)
+- `detect_with(&Rules { threshold, except, slow: Option<Duration>, budget: Option<usize> }, fut)`; `rules()` returns the configured rules
+- `scope(fut).await` for jobs/commands: logs a warning for any finding
+- `Report { total_queries, total_micros, repeated: Vec<Repeated { location, sql, connection, count, total_micros, hint }>, duplicates: Vec<Duplicate { location, sql, values, count }>, slow: Vec<Slow { location, sql, micros }>, budget, budget_exceeded }`, `has_repeated()`, `has_findings()`, `Display`
+- `Report::build(&[Query], threshold, &except)`, `Report::build_with(&[Query], &Rules)`; `normalize_sql(sql)`; `hint(sql)`
+- `Query { sql, connection, file, line, column, elapsed, values }`
+- Constants `HEADER`, `COUNT_HEADER`, `TIME_HEADER`
 
 ## Limits
 

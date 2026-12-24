@@ -1,9 +1,9 @@
 [package]
 name = "laravel-query-detector"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.99"
-description = "Find N+1 queries in Laravel Rust apps: flags the same query running again and again from one line of code in a request, job or test. Community port of beyondcode/laravel-query-detector."
+description = "Find N+1, duplicate and slow queries in Laravel Rust apps, with query budgets, fix hints, strict mode for CI and production sampling. Community port of beyondcode/laravel-query-detector."
 license = "MIT"
 repository = "https://github.com/amjadiqbal/laravel-query-detector"
 documentation = "https://docs.rs/laravel-query-detector"

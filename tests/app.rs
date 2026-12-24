@@ -148,3 +148,108 @@ async fn test_helpers_see_queries(_app: Application) {
 async fn assert_helper_panics_on_repeats(_app: Application) {
     assert_no_repeated_queries(n_plus_one()).await;
 }
+
+// ---- v0.2 ----
+
+use laravel_query_detector::{COUNT_HEADER, TIME_HEADER, expect_queries};
+
+#[laravel::test]
+async fn count_time_and_server_timing_headers_on_every_response() {
+    let app = configure()
+        .with_envs([("QUERY_DETECTOR_OUTPUT", "header,timing")])
+        .create();
+    let response = app.get("/fine").await;
+    response.assert_ok();
+    assert_eq!(response.header(COUNT_HEADER), Some("1"));
+    assert!(response.header(TIME_HEADER).is_some());
+    assert!(
+        response
+            .header("server-timing")
+            .is_some_and(|v| v.starts_with("db;dur=") && v.contains("1 queries"))
+    );
+    assert_eq!(response.header(HEADER), None);
+}
+
+#[laravel::test]
+async fn budget_is_a_finding() {
+    let app = configure()
+        .with_envs([
+            ("QUERY_DETECTOR_THRESHOLD", "100"),
+            ("QUERY_DETECTOR_BUDGET", "3"),
+        ])
+        .create();
+    let response = app.get("/loop.json").await;
+    let body: serde_json::Value = response.json();
+    assert_eq!(body["query_detector"]["budget_exceeded"], true);
+    assert_eq!(body["query_detector"]["budget"], 3);
+    assert_eq!(response.header(HEADER), Some("1"));
+}
+
+#[laravel::test]
+async fn strict_mode_turns_findings_into_a_500() {
+    let app = configure()
+        .with_envs([("QUERY_DETECTOR_STRICT", "true"), ("APP_DEBUG", "true")])
+        .create();
+    let response = app.get("/loop").await;
+    response
+        .assert_status(500)
+        .assert_see("QUERY_DETECTOR_STRICT")
+        .assert_see("5x at");
+    app.get("/fine").await.assert_ok();
+
+    let json = app.get("/loop.json").await;
+    json.assert_status(500);
+    let body: serde_json::Value = json.json();
+    assert_eq!(body["query_detector"]["repeated"][0]["count"], 5);
+}
+
+#[laravel::test]
+async fn console_output_on_html_pages() {
+    let app = configure()
+        .with_envs([("QUERY_DETECTOR_OUTPUT", "console")])
+        .create();
+    app.get("/loop")
+        .await
+        .assert_ok()
+        .assert_see("console.warn(")
+        .assert_dont_see("id=\"laravel-query-detector\"");
+}
+
+#[laravel::test]
+async fn outside_debug_only_safe_outputs_run() {
+    let app = configure()
+        .with_envs([("APP_DEBUG", "false"), ("QUERY_DETECTOR_STRICT", "true")])
+        .create();
+    let response = app.get("/loop").await;
+    response
+        .assert_ok()
+        .assert_dont_see("laravel-query-detector")
+        .assert_see("sum 15");
+    assert_eq!(response.header(HEADER), Some("1"));
+}
+
+#[laravel::test]
+async fn sampling_zero_inspects_nothing() {
+    let app = configure()
+        .with_envs([("QUERY_DETECTOR_SAMPLE_RATE", "0")])
+        .create();
+    assert_eq!(app.get("/loop").await.header(HEADER), None);
+}
+
+#[laravel::test(app = create)]
+async fn query_budget_helper(_app: Application) {
+    assert_eq!(expect_queries(..=1, fine()).await, 2);
+    assert_eq!(expect_queries(5..=5, n_plus_one()).await, 15);
+}
+
+#[laravel::test(app = create)]
+#[should_panic(expected = "expected ..=2 queries, ran 5")]
+async fn query_budget_helper_panics(_app: Application) {
+    expect_queries(..=2, n_plus_one()).await;
+}
+
+#[laravel::test(app = create)]
+async fn hints_reach_the_report(_app: Application) {
+    let (_, report) = detect(1, n_plus_one()).await;
+    assert!(!report.repeated[0].hint.is_empty());
+}

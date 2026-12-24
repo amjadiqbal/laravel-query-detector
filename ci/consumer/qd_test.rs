@@ -20,6 +20,7 @@ async fn model_query_in_a_loop_is_reported_at_the_app_line(app: Application) {
     assert_eq!(repeated["count"], 4);
     let location = repeated["location"].as_str().unwrap();
     assert!(location.contains("src/routes/qd.rs"), "location was {location}");
+    assert!(!repeated["hint"].as_str().unwrap().is_empty());
 }
 
 #[laravel::test(app = create)]
